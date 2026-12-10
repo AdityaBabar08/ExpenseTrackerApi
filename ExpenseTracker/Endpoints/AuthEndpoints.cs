@@ -19,7 +19,7 @@ public static class AuthEndpoints
 
             if (await dbContext.Users.AnyAsync(u => u.UserName == registerUser.Username || u.Email == registerUser.Email))
             {
-                return Results.Conflict("User already exists");
+                return Results.Problem(detail: "User already exists.", statusCode: StatusCodes.Status409Conflict);
             }
 
             var newUser = new User

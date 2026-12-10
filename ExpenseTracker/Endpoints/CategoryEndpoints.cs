@@ -25,7 +25,7 @@ public static class CategoryEndpoints
             bool exist = await dbContext.Categories.AnyAsync(c => c.Name.ToLower() == categoryCreateDto.CategoryName.ToLower() && c.UserId == userId);
             if (exist)
             {
-                return Results.Conflict("Category already exist");
+                return Results.Problem(detail: "Category already exists.", statusCode: StatusCodes.Status409Conflict);
             }
             Category newCategory = new()
             {
@@ -45,8 +45,15 @@ public static class CategoryEndpoints
             var existingCategory = await dbContext.Categories.FirstOrDefaultAsync(c => c.CategoryId == id && c.UserId == userId);
             if (existingCategory is null)
             {
-                return Results.NotFound("Category of this Id not found or doesn't exist");
+                return Results.Problem(detail: $"Category '{id}' does not exist.", statusCode: StatusCodes.Status404NotFound);
             }
+
+            bool nameTaken = await dbContext.Categories.AnyAsync(c => c.UserId == userId && c.CategoryId != id && c.Name.ToLower() == categoryUpdateDto.UpdatedCategory.ToLower());
+            if (nameTaken)
+            {
+                return Results.Problem(detail: "Category already exists.", statusCode: StatusCodes.Status409Conflict);
+            }
+
             existingCategory.Name = categoryUpdateDto.UpdatedCategory;
 
             await dbContext.SaveChangesAsync();
@@ -60,7 +67,7 @@ public static class CategoryEndpoints
             var existingCategory = await dbContext.Categories.FirstOrDefaultAsync(c => c.CategoryId == id && c.UserId == userId);
             if (existingCategory is null)
             {
-                return Results.NotFound("Category of this Id not found or doesn't exist");
+                return Results.Problem(detail: $"Category '{id}' does not exist.", statusCode: StatusCodes.Status404NotFound);
             }
             dbContext.Categories.Remove(existingCategory);
 

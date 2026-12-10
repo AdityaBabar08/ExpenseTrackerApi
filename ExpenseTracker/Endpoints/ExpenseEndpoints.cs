@@ -9,7 +9,10 @@ namespace ExpenseTracker.Endpoints;
 
 public static class ExpenseEndpoints
 {
-    private const string ExpenseDateError = "expenseDate must include a timezone, for example 2026-03-20T10:00:00Z or 2026-03-20T10:00:00+05:30.";
+    private static readonly Dictionary<string, string[]> ExpenseDateErrors = new()
+    {
+        ["ExpenseDate"] = ["The ExpenseDate field must include a timezone, for example 2026-03-20T10:00:00Z or 2026-03-20T10:00:00+05:30."]
+    };
 
     // A date with no Z or offset is ambiguous, so it returns null instead of guessing a timezone.
     private static DateTime? ToUtcOrNull(DateTime date) =>
@@ -80,13 +83,13 @@ public static class ExpenseEndpoints
                 return Results.Unauthorized();
 
             if (ToUtcOrNull(expenseDto.ExpenseDate) is not { } expenseDate)
-                return Results.BadRequest(ExpenseDateError);
+                return Results.ValidationProblem(ExpenseDateErrors);
 
             int userId = int.Parse(claim);
 
             var category = await dbContext.Categories.FirstOrDefaultAsync(c => c.CategoryId == expenseDto.CategoryId && c.UserId == userId);
             if (category is null)
-                return Results.BadRequest($"Category '{expenseDto.CategoryId}' does not exist.");
+                return Results.Problem(detail: $"Category '{expenseDto.CategoryId}' does not exist.", statusCode: StatusCodes.Status400BadRequest);
 
             var expense = new Expense
             {
@@ -132,7 +135,7 @@ public static class ExpenseEndpoints
                     .FirstOrDefaultAsync(c => c.CategoryId == updateDto.CategoryId.Value && c.UserId == userId);
 
                 if (category is null)
-                    return Results.BadRequest($"Category '{updateDto.CategoryId}' does not exist.");
+                    return Results.Problem(detail: $"Category '{updateDto.CategoryId}' does not exist.", statusCode: StatusCodes.Status400BadRequest);
 
                 expense.CategoryId = category.CategoryId;
                 expense.Category = category;
@@ -144,7 +147,7 @@ public static class ExpenseEndpoints
             if (updateDto.ExpenseDate.HasValue)
             {
                 if (ToUtcOrNull(updateDto.ExpenseDate.Value) is not { } expenseDate)
-                    return Results.BadRequest(ExpenseDateError);
+                    return Results.ValidationProblem(ExpenseDateErrors);
 
                 expense.ExpenseDate = expenseDate;
             }
@@ -189,7 +192,7 @@ public static class ExpenseEndpoints
                 return Results.Unauthorized();
 
             if (startdate > enddate)
-                return Results.BadRequest("startdate must not be after enddate.");
+                return Results.Problem(detail: "startdate must not be after enddate.", statusCode: StatusCodes.Status400BadRequest);
 
             int userId = int.Parse(claim);
             var query = dbContext.Expenses.Where(e => e.UserId == userId);
@@ -201,7 +204,7 @@ public static class ExpenseEndpoints
                     .AnyAsync(c => c.UserId == userId && c.Name.ToLower() == categoryName);
 
                 if (!categoryExists)
-                    return Results.NotFound($"Category '{category}' does not exist.");
+                    return Results.Problem(detail: $"Category '{category}' does not exist.", statusCode: StatusCodes.Status404NotFound);
 
                 query = query.Where(e => e.Category.Name.ToLower() == categoryName);
             }

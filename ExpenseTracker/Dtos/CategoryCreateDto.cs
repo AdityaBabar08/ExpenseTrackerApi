@@ -4,6 +4,7 @@ namespace ExpenseTracker.Dtos;
 
 public class CategoryCreateDto
 {
-    [Required] public string CategoryName { get; set; } = string.Empty;
-
+    [Required]
+    [StringLength(50)]
+    public string CategoryName { get; set; } = string.Empty;
 }

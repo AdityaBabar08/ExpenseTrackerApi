@@ -4,6 +4,7 @@ namespace ExpenseTracker.Dtos;
 
 public class CategoryUpdateDto
 {
-    [Required] public string UpdatedCategory { get; set; } = string.Empty;
-
+    [Required]
+    [StringLength(50)]
+    public string UpdatedCategory { get; set; } = string.Empty;
 }
