@@ -9,6 +9,12 @@ namespace ExpenseTracker.Endpoints;
 
 public static class ExpenseEndpoints
 {
+    private const string ExpenseDateError = "expenseDate must include a timezone, for example 2026-03-20T10:00:00Z or 2026-03-20T10:00:00+05:30.";
+
+    // A date with no Z or offset is ambiguous, so it returns null instead of guessing a timezone.
+    private static DateTime? ToUtcOrNull(DateTime date) =>
+        date.Kind == DateTimeKind.Unspecified ? null : date.ToUniversalTime();
+
     public static void MapExpenseEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/expenses").RequireAuthorization();
@@ -73,6 +79,9 @@ public static class ExpenseEndpoints
             if (claim is null)
                 return Results.Unauthorized();
 
+            if (ToUtcOrNull(expenseDto.ExpenseDate) is not { } expenseDate)
+                return Results.BadRequest(ExpenseDateError);
+
             int userId = int.Parse(claim);
 
             var category = await dbContext.Categories.FirstOrDefaultAsync(c => c.CategoryId == expenseDto.CategoryId && c.UserId == userId);
@@ -84,7 +93,7 @@ public static class ExpenseEndpoints
                 Title = expenseDto.Title,
                 Description = expenseDto.Description,
                 Amount = expenseDto.Amount,
-                ExpenseDate = expenseDto.ExpenseDate,
+                ExpenseDate = expenseDate,
                 UserId = userId,
                 CategoryId = category.CategoryId
             };
@@ -132,7 +141,13 @@ public static class ExpenseEndpoints
             if (updateDto.Title is not null) expense.Title = updateDto.Title;
             if (updateDto.Description is not null) expense.Description = updateDto.Description;
             if (updateDto.Amount.HasValue) expense.Amount = updateDto.Amount.Value;
-            if (updateDto.ExpenseDate.HasValue) expense.ExpenseDate = updateDto.ExpenseDate.Value;
+            if (updateDto.ExpenseDate.HasValue)
+            {
+                if (ToUtcOrNull(updateDto.ExpenseDate.Value) is not { } expenseDate)
+                    return Results.BadRequest(ExpenseDateError);
+
+                expense.ExpenseDate = expenseDate;
+            }
 
             await dbContext.SaveChangesAsync();
 
