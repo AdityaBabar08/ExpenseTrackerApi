@@ -167,31 +167,53 @@ public static class ExpenseEndpoints
             return Results.NoContent();
         });
 
-        group.MapGet("/summary", async (string? category, DateTime? startdate, DateTime? enddate, ClaimsPrincipal user, AppDbContext dbContext) =>
+        group.MapGet("/summary", async (string? category, DateOnly? startdate, DateOnly? enddate, ClaimsPrincipal user, AppDbContext dbContext) =>
         {
             var claim = user.FindFirstValue(ClaimTypes.NameIdentifier);
             if (claim is null)
                 return Results.Unauthorized();
 
+            if (startdate > enddate)
+                return Results.BadRequest("startdate must not be after enddate.");
+
             int userId = int.Parse(claim);
             var query = dbContext.Expenses.Where(e => e.UserId == userId);
 
             if (category is not null)
-                query = query.Where(e => e.Category.Name == category);
-
-            if (startdate.HasValue)
-                query = query.Where(e => e.ExpenseDate >= startdate.Value.ToUniversalTime());
-
-            if (enddate.HasValue)
-                query = query.Where(e => e.ExpenseDate <= enddate.Value.ToUniversalTime());
-
-            var total = await query.SumAsync(e => e.Amount);
-            var count = await query.CountAsync();
-
-            return Results.Ok(new
             {
-                TotalAmount = total,
-                ExpenseCount = count,
+                var categoryName = category.ToLower();
+                var categoryExists = await dbContext.Categories
+                    .AnyAsync(c => c.UserId == userId && c.Name.ToLower() == categoryName);
+
+                if (!categoryExists)
+                    return Results.NotFound($"Category '{category}' does not exist.");
+
+                query = query.Where(e => e.Category.Name.ToLower() == categoryName);
+            }
+
+            // Dates are whole UTC days, and enddate is inclusive.
+            if (startdate is { } start)
+            {
+                var from = start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                query = query.Where(e => e.ExpenseDate >= from);
+            }
+
+            if (enddate is { } end)
+            {
+                var before = end.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+                query = query.Where(e => e.ExpenseDate < before);
+            }
+
+            // A single query keeps the total and count consistent. No matching rows gives null.
+            var stats = await query
+                .GroupBy(_ => 1)
+                .Select(g => new { Total = g.Sum(e => e.Amount), Count = g.Count() })
+                .FirstOrDefaultAsync();
+
+            return Results.Ok(new ExpenseSummaryDto
+            {
+                TotalAmount = stats?.Total ?? 0,
+                ExpenseCount = stats?.Count ?? 0,
                 Category = category,
                 StartDate = startdate,
                 EndDate = enddate
