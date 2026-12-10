@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="ExpenseTracker.Tests/ExpenseTracker.Tests.csproj" />
   <Project Path="ExpenseTracker/ExpenseTracker.csproj" />
 </Solution>
