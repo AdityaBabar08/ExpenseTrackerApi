@@ -4,14 +4,13 @@ using ExpenseTracker.Data;
 using ExpenseTracker.Dtos;
 using ExpenseTracker.Extensions;
 using ExpenseTracker.Models;
+using ExpenseTracker.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Endpoints;
 
 public static class BudgetEndpoints
 {
-    private const string MonthFormat = "yyyy-MM";
-
     private static readonly Dictionary<string, string[]> MonthErrors = new()
     {
         ["Month"] = ["The Month field must be a year and month, for example 2026-03."]
@@ -44,6 +43,27 @@ public static class BudgetEndpoints
             return budget is null ? Results.NotFound() : Results.Ok(budget);
         });
 
+        group.MapGet("/alerts", async ([AsParameters] PaginationQuery pagination, ClaimsPrincipal user, AppDbContext dbContext, CancellationToken cancellationToken) =>
+        {
+            int userId = GetUserId(user);
+            return await dbContext.BudgetAlerts
+                .Where(a => a.Budget.Category.UserId == userId)
+                .OrderByDescending(a => a.CreatedAt)
+                .ThenByDescending(a => a.BudgetAlertId)
+                .Select(a => new BudgetAlertResponseDto
+                {
+                    BudgetAlertId = a.BudgetAlertId,
+                    BudgetId = a.BudgetId,
+                    CategoryName = a.Budget.Category.Name,
+                    Month = a.Month.ToString(BudgetMonth.Format, CultureInfo.InvariantCulture),
+                    Threshold = a.Threshold,
+                    MonthlyLimit = a.MonthlyLimit,
+                    Spent = a.Spent,
+                    CreatedAt = a.CreatedAt
+                })
+                .ToPagedResponseAsync(pagination, cancellationToken);
+        });
+
         group.MapPost("/", async (CreateBudgetDto budgetDto, ClaimsPrincipal user, AppDbContext dbContext, TimeProvider timeProvider) =>
         {
             int userId = GetUserId(user);
@@ -61,7 +81,7 @@ public static class BudgetEndpoints
             await dbContext.SaveChangesAsync();
 
             // The category may already have expenses this month, so the response includes them.
-            var response = await WithSpending(dbContext.Budgets.Where(b => b.BudgetId == budget.BudgetId), CurrentMonth(timeProvider)).SingleAsync();
+            var response = await WithSpending(dbContext.Budgets.Where(b => b.BudgetId == budget.BudgetId), BudgetMonth.Current(timeProvider)).SingleAsync();
             return Results.Created($"/budgets/{budget.BudgetId}", response);
         });
 
@@ -74,7 +94,7 @@ public static class BudgetEndpoints
             budget.MonthlyLimit = updateDto.MonthlyLimit;
             await dbContext.SaveChangesAsync();
 
-            return Results.Ok(await WithSpending(dbContext.Budgets.Where(b => b.BudgetId == id), CurrentMonth(timeProvider)).SingleAsync());
+            return Results.Ok(await WithSpending(dbContext.Budgets.Where(b => b.BudgetId == id), BudgetMonth.Current(timeProvider)).SingleAsync());
         });
 
         group.MapDelete("/{id:int}", async (int id, ClaimsPrincipal user, AppDbContext dbContext) =>
@@ -97,21 +117,14 @@ public static class BudgetEndpoints
         return dbContext.Budgets.Where(b => b.Category.UserId == userId);
     }
 
-    // Months start at midnight UTC on the 1st, like the whole UTC days in /expenses/summary.
-    private static DateOnly CurrentMonth(TimeProvider timeProvider)
-    {
-        var now = timeProvider.GetUtcNow();
-        return new DateOnly(now.Year, now.Month, 1);
-    }
-
     // No month means the current one. Returns null when the value is not a valid month.
     private static DateOnly? ParseMonthOrNull(string? month, TimeProvider timeProvider)
     {
         if (month is null)
-            return CurrentMonth(timeProvider);
+            return BudgetMonth.Current(timeProvider);
 
         // The last supported month has no following month to use as the end of the range.
-        return DateOnly.TryParseExact(month, MonthFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var monthStart)
+        return DateOnly.TryParseExact(month, BudgetMonth.Format, CultureInfo.InvariantCulture, DateTimeStyles.None, out var monthStart)
             && monthStart < new DateOnly(9999, 12, 1)
                 ? monthStart
                 : null;
@@ -120,9 +133,8 @@ public static class BudgetEndpoints
     // Spending is calculated from the expenses each time, so edited, deleted and backdated expenses are always counted correctly.
     private static IQueryable<BudgetResponseDto> WithSpending(IQueryable<Budget> budgets, DateOnly monthStart)
     {
-        var from = monthStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var before = monthStart.AddMonths(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-        var month = monthStart.ToString(MonthFormat, CultureInfo.InvariantCulture);
+        var (from, before) = BudgetMonth.ToUtcRange(monthStart);
+        var month = monthStart.ToString(BudgetMonth.Format, CultureInfo.InvariantCulture);
 
         return budgets.Select(b => new BudgetResponseDto
         {

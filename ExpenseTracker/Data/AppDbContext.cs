@@ -12,6 +12,7 @@ public class AppDbContext : DbContext
     public DbSet<Expense> Expenses { get; set; }
     public DbSet<Category> Categories { get; set; }
     public DbSet<Budget> Budgets { get; set; }
+    public DbSet<BudgetAlert> BudgetAlerts { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -29,6 +30,22 @@ public class AppDbContext : DbContext
             .WithOne()
             .HasForeignKey<Budget>(b => b.CategoryId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<BudgetAlert>(alert =>
+        {
+            alert.Property(a => a.MonthlyLimit).HasPrecision(18, 2);
+
+            // No precision, because a sum of expenses can be larger than any single amount.
+            alert.Property(a => a.Spent).HasColumnType("numeric");
+
+            // The database guarantees that each alert is only created once for the same limit.
+            alert.HasIndex(a => new { a.BudgetId, a.Month, a.MonthlyLimit, a.Threshold }).IsUnique();
+
+            alert.HasOne(a => a.Budget)
+                .WithMany()
+                .HasForeignKey(a => a.BudgetId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<User>()
             .HasIndex(u => u.UserName)

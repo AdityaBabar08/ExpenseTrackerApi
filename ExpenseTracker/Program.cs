@@ -2,6 +2,7 @@ using System.Text;
 using ExpenseTracker.Data;
 using ExpenseTracker.Endpoints;
 using ExpenseTracker.Errors;
+using ExpenseTracker.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -47,6 +48,8 @@ builder.Services.AddAuthorization();
 
 // Lets tests control the current date.
 builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services.AddScoped<BudgetAlertService>();
 
 var app = builder.Build();
 

@@ -4,6 +4,7 @@ using ExpenseTracker.Dtos;
 using ExpenseTracker.DTOs;
 using ExpenseTracker.Extensions;
 using ExpenseTracker.Models;
+using ExpenseTracker.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Endpoints;
@@ -83,7 +84,7 @@ public static class ExpenseEndpoints
 
         });
 
-        group.MapPost("/", async (CreateExpenseDto expenseDto, ClaimsPrincipal user, AppDbContext dbContext) =>
+        group.MapPost("/", async (CreateExpenseDto expenseDto, ClaimsPrincipal user, AppDbContext dbContext, BudgetAlertService budgetAlerts) =>
         {
             var claim = user.FindFirstValue(ClaimTypes.NameIdentifier);
             if (claim is null)
@@ -109,7 +110,7 @@ public static class ExpenseEndpoints
             };
 
             dbContext.Expenses.Add(expense);
-            await dbContext.SaveChangesAsync();
+            await budgetAlerts.SaveExpenseAsync(expense);
             return Results.Created($"/expenses/{expense.ExpenseId}", new ExpenseResponseDto
             {
                 ExpenseId = expense.ExpenseId,
@@ -122,7 +123,7 @@ public static class ExpenseEndpoints
             });
         });
 
-        group.MapPatch("/{id:int}", async (int id, UpdateExpenseDto updateDto, ClaimsPrincipal user, AppDbContext dbContext) =>
+        group.MapPatch("/{id:int}", async (int id, UpdateExpenseDto updateDto, ClaimsPrincipal user, AppDbContext dbContext, BudgetAlertService budgetAlerts) =>
         {
             var claim = user.FindFirstValue(ClaimTypes.NameIdentifier);
             if (claim is null)
@@ -159,7 +160,7 @@ public static class ExpenseEndpoints
                 expense.ExpenseDate = expenseDate;
             }
 
-            await dbContext.SaveChangesAsync();
+            await budgetAlerts.SaveExpenseAsync(expense);
 
             return Results.Ok(new ExpenseResponseDto
             {

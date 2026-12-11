@@ -128,6 +128,7 @@ public class AuthTests(ApiFactory factory)
     [InlineData("GET", "/expenses/summary")]
     [InlineData("GET", "/budgets")]
     [InlineData("GET", "/budgets/1")]
+    [InlineData("GET", "/budgets/alerts")]
     [InlineData("POST", "/budgets")]
     [InlineData("PATCH", "/budgets/1")]
     [InlineData("DELETE", "/budgets/1")]

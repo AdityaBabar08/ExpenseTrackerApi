@@ -2,8 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using ExpenseTracker.Dtos;
 using ExpenseTracker.Tests.Infrastructure;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ExpenseTracker.Tests;
 
@@ -12,11 +10,6 @@ public class BudgetTests(ApiFactory factory)
 {
     // Separate from BudgetResponseDto, so the calculated values are read from the JSON and not recalculated here.
     private record BudgetStatus(int BudgetId, int CategoryId, string CategoryName, string Month, decimal MonthlyLimit, decimal Spent, decimal Remaining, decimal PercentUsed);
-
-    private class FixedTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 
     private static async Task<BudgetStatus> CreateBudgetAsync(HttpClient client, int categoryId, decimal monthlyLimit = 100m)
     {
@@ -165,11 +158,8 @@ public class BudgetTests(ApiFactory factory)
         await client.CreateExpenseAsync(categoryId, amount: 20m, expenseDate: "2026-04-01T12:00:00Z");
 
         // Already April in India, but still March in UTC.
-        var now = new DateTimeOffset(2026, 4, 1, 2, 0, 0, TimeSpan.FromHours(5.5)).ToUniversalTime();
-        using var marchFactory = factory.WithWebHostBuilder(builder =>
-            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(new FixedTimeProvider(now))));
-        var marchClient = marchFactory.CreateClient();
-        marchClient.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+        using var marchFactory = factory.WithFixedTime(new DateTimeOffset(2026, 4, 1, 2, 0, 0, TimeSpan.FromHours(5.5)));
+        var marchClient = marchFactory.CreateClientFor(client);
 
         var budget = await marchClient.GetFromJsonAsync<BudgetStatus>($"/budgets/{created.BudgetId}");
 

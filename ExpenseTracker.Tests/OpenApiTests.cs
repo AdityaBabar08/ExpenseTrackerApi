@@ -12,6 +12,7 @@ public class OpenApiTests(ApiFactory factory)
     [InlineData("/expenses")]
     [InlineData("/categories")]
     [InlineData("/budgets")]
+    [InlineData("/budgets/alerts")]
     public async Task Document_ListEndpoint_DescribesOptionalPagination(string path)
     {
         // The document is only served in Development.
