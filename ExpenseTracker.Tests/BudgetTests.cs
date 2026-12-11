@@ -9,7 +9,7 @@ namespace ExpenseTracker.Tests;
 public class BudgetTests(ApiFactory factory)
 {
     // Separate from BudgetResponseDto, so the calculated values are read from the JSON and not recalculated here.
-    private record BudgetStatus(int BudgetId, int CategoryId, string CategoryName, string Month, decimal MonthlyLimit, decimal Spent, decimal Remaining, decimal PercentUsed);
+    private record BudgetStatus(int BudgetId, int CategoryId, string CategoryName, string Month, decimal MonthlyLimit, decimal Spent, decimal Remaining, decimal PercentUsed, BudgetForecastDto? Forecast);
 
     private static async Task<BudgetStatus> CreateBudgetAsync(HttpClient client, int categoryId, decimal monthlyLimit = 100m)
     {
@@ -165,6 +165,44 @@ public class BudgetTests(ApiFactory factory)
 
         Assert.Equal("2026-03", budget!.Month);
         Assert.Equal(10m, budget.Spent);
+    }
+
+    [Fact]
+    public async Task Get_CurrentMonth_ForecastsFromExpensesUpToToday()
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+        var categoryId = await client.CreateCategoryAsync();
+        var created = await CreateBudgetAsync(client, categoryId, monthlyLimit: 300m);
+        await client.CreateExpenseAsync(categoryId, amount: 1000m, expenseDate: "2026-02-28T12:00:00Z");
+        await client.CreateExpenseAsync(categoryId, amount: 60m, expenseDate: "2026-03-01T00:00:00Z");
+        await client.CreateExpenseAsync(categoryId, amount: 40m, expenseDate: "2026-03-10T23:59:59Z");
+        await client.CreateExpenseAsync(categoryId, amount: 50m, expenseDate: "2026-03-11T00:00:00Z");
+        using var marchFactory = factory.WithFixedTime(new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero));
+        var marchClient = marchFactory.CreateClientFor(client);
+
+        var budget = await marchClient.GetFromJsonAsync<BudgetStatus>($"/budgets/{created.BudgetId}");
+        var listed = Assert.Single((await marchClient.GetFromJsonAsync<PagedResponseDto<BudgetStatus>>("/budgets"))!.Items);
+
+        // 100 in 10 days is 10 a day. With 150 already counted, the remaining 150 lasts 15 days.
+        Assert.Equal(150m, budget!.Spent);
+        Assert.Equal(10m, budget.Forecast!.DailyAverage);
+        Assert.Equal(360m, budget.Forecast.ProjectedSpent);
+        Assert.Equal(new DateOnly(2026, 3, 26), budget.Forecast.ExceedsOn);
+        Assert.Equivalent(budget, listed, strict: true);
+    }
+
+    [Theory]
+    [InlineData("2026-02")]
+    [InlineData("2026-04")]
+    public async Task Get_AnotherMonth_HasNoForecast(string month)
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+        var created = await CreateBudgetAsync(client, await client.CreateCategoryAsync());
+        using var marchFactory = factory.WithFixedTime(new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero));
+
+        var budget = await GetBudgetAsync(marchFactory.CreateClientFor(client), created.BudgetId, month);
+
+        Assert.Null(budget.Forecast);
     }
 
     [Theory]

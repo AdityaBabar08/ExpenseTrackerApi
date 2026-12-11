@@ -22,23 +22,28 @@ public static class BudgetEndpoints
 
         group.MapGet("/", async (string? month, [AsParameters] PaginationQuery pagination, ClaimsPrincipal user, AppDbContext dbContext, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
-            if (ParseMonthOrNull(month, timeProvider) is not { } monthStart)
+            var today = BudgetMonth.Today(timeProvider);
+            if (ParseMonthOrNull(month, today) is not { } monthStart)
                 return Results.ValidationProblem(MonthErrors);
 
             var budgets = OwnBudgets(dbContext, user)
                 .OrderBy(b => b.Category.Name)
                 .ThenBy(b => b.BudgetId);
 
-            return Results.Ok(await WithSpending(budgets, monthStart).ToPagedResponseAsync(pagination, cancellationToken));
+            var page = await WithSpending(budgets, monthStart, today).ToPagedResponseAsync(pagination, cancellationToken);
+            foreach (var budget in page.Items)
+                AddForecast(budget, monthStart, today);
+
+            return Results.Ok(page);
         });
 
         group.MapGet("/{id:int}", async (int id, string? month, ClaimsPrincipal user, AppDbContext dbContext, TimeProvider timeProvider, CancellationToken cancellationToken) =>
         {
-            if (ParseMonthOrNull(month, timeProvider) is not { } monthStart)
+            var today = BudgetMonth.Today(timeProvider);
+            if (ParseMonthOrNull(month, today) is not { } monthStart)
                 return Results.ValidationProblem(MonthErrors);
 
-            var budget = await WithSpending(OwnBudgets(dbContext, user).Where(b => b.BudgetId == id), monthStart)
-                .SingleOrDefaultAsync(cancellationToken);
+            var budget = await GetStatusOrNullAsync(OwnBudgets(dbContext, user).Where(b => b.BudgetId == id), monthStart, today, cancellationToken);
 
             return budget is null ? Results.NotFound() : Results.Ok(budget);
         });
@@ -82,7 +87,8 @@ public static class BudgetEndpoints
             await dbContext.SaveChangesAsync();
 
             // The category may already have expenses this month, so the response includes them.
-            var response = await WithSpending(dbContext.Budgets.Where(b => b.BudgetId == budget.BudgetId), BudgetMonth.Current(timeProvider)).SingleAsync();
+            var today = BudgetMonth.Today(timeProvider);
+            var response = await GetStatusOrNullAsync(dbContext.Budgets.Where(b => b.BudgetId == budget.BudgetId), BudgetMonth.StartOf(today), today);
             return Results.Created($"/budgets/{budget.BudgetId}", response);
         });
 
@@ -95,7 +101,8 @@ public static class BudgetEndpoints
             budget.MonthlyLimit = updateDto.MonthlyLimit;
             await dbContext.SaveChangesAsync();
 
-            return Results.Ok(await WithSpending(dbContext.Budgets.Where(b => b.BudgetId == id), BudgetMonth.Current(timeProvider)).SingleAsync());
+            var today = BudgetMonth.Today(timeProvider);
+            return Results.Ok(await GetStatusOrNullAsync(dbContext.Budgets.Where(b => b.BudgetId == id), BudgetMonth.StartOf(today), today));
         });
 
         group.MapDelete("/{id:int}", async (int id, ClaimsPrincipal user, AppDbContext dbContext) =>
@@ -119,10 +126,10 @@ public static class BudgetEndpoints
     }
 
     // No month means the current one. Returns null when the value is not a valid month.
-    private static DateOnly? ParseMonthOrNull(string? month, TimeProvider timeProvider)
+    private static DateOnly? ParseMonthOrNull(string? month, DateOnly today)
     {
         if (month is null)
-            return BudgetMonth.Current(timeProvider);
+            return BudgetMonth.StartOf(today);
 
         // The last supported month has no following month to use as the end of the range.
         return DateOnly.TryParseExact(month, BudgetMonth.Format, CultureInfo.InvariantCulture, DateTimeStyles.None, out var monthStart)
@@ -132,9 +139,10 @@ public static class BudgetEndpoints
     }
 
     // Spending is calculated from the expenses each time, so edited, deleted and backdated expenses are always counted correctly.
-    private static IQueryable<BudgetResponseDto> WithSpending(IQueryable<Budget> budgets, DateOnly monthStart)
+    private static IQueryable<BudgetResponseDto> WithSpending(IQueryable<Budget> budgets, DateOnly monthStart, DateOnly today)
     {
         var (from, before) = BudgetMonth.ToUtcRange(monthStart);
+        var tomorrow = today.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var month = monthStart.ToString(BudgetMonth.Format, CultureInfo.InvariantCulture);
 
         return budgets.Select(b => new BudgetResponseDto
@@ -146,7 +154,26 @@ public static class BudgetEndpoints
             MonthlyLimit = b.MonthlyLimit,
             Spent = b.Category.Expenses
                 .Where(e => e.ExpenseDate >= from && e.ExpenseDate < before)
+                .Sum(e => e.Amount),
+            SpentToDate = b.Category.Expenses
+                .Where(e => e.ExpenseDate >= from && e.ExpenseDate < before && e.ExpenseDate < tomorrow)
                 .Sum(e => e.Amount)
         });
+    }
+
+    private static async Task<BudgetResponseDto?> GetStatusOrNullAsync(IQueryable<Budget> budgets, DateOnly monthStart, DateOnly today, CancellationToken cancellationToken = default)
+    {
+        var budget = await WithSpending(budgets, monthStart, today).SingleOrDefaultAsync(cancellationToken);
+        if (budget is not null)
+            AddForecast(budget, monthStart, today);
+
+        return budget;
+    }
+
+    // Past months are finished and future months have no pace yet, so only the current month has a forecast.
+    private static void AddForecast(BudgetResponseDto budget, DateOnly monthStart, DateOnly today)
+    {
+        if (monthStart == BudgetMonth.StartOf(today))
+            budget.Forecast = BudgetForecast.Calculate(budget.MonthlyLimit, budget.Spent, budget.SpentToDate, today);
     }
 }

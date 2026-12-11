@@ -5,11 +5,11 @@ public static class BudgetMonth
 {
     public const string Format = "yyyy-MM";
 
-    public static DateOnly Current(TimeProvider timeProvider)
-    {
-        var now = timeProvider.GetUtcNow();
-        return new DateOnly(now.Year, now.Month, 1);
-    }
+    public static DateOnly Today(TimeProvider timeProvider) => DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+
+    public static DateOnly Current(TimeProvider timeProvider) => StartOf(Today(timeProvider));
+
+    public static DateOnly StartOf(DateOnly day) => new(day.Year, day.Month, 1);
 
     // From is included in the month and Before is not.
     public static (DateTime From, DateTime Before) ToUtcRange(DateOnly monthStart) =>

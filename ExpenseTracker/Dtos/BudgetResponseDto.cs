@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ExpenseTracker.Dtos;
 
 // A budget together with how much of it was spent in one month.
@@ -13,4 +15,11 @@ public class BudgetResponseDto
     // Negative when the budget is exceeded.
     public decimal Remaining => MonthlyLimit - Spent;
     public decimal PercentUsed => Math.Round(Spent / MonthlyLimit * 100, 2);
+
+    // Only for the current month, and not on its first days.
+    public BudgetForecastDto? Forecast { get; set; }
+
+    // Leaves out expenses dated after today. Only used to calculate the forecast.
+    [JsonIgnore]
+    public decimal SpentToDate { get; set; }
 }
