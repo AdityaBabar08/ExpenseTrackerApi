@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ExpenseTracker.Dtos;
 using ExpenseTracker.Tests.Infrastructure;
 
 namespace ExpenseTracker.Tests;
@@ -8,10 +9,10 @@ namespace ExpenseTracker.Tests;
 [Collection(ApiCollection.Name)]
 public class CategoryTests(ApiFactory factory)
 {
-    private async Task<string[]> GetCategoryNamesAsync(HttpClient client)
+    private async Task<string[]> GetCategoryNamesAsync(HttpClient client, string query = "")
     {
-        var categories = await client.GetFromJsonAsync<JsonElement[]>("/categories");
-        return categories!.Select(c => c.GetProperty("name").GetString()!).ToArray();
+        var categories = await client.GetFromJsonAsync<PagedResponseDto<JsonElement>>($"/categories{query}");
+        return categories!.Items.Select(c => c.GetProperty("name").GetString()!).ToArray();
     }
 
     [Fact]
@@ -77,6 +78,27 @@ public class CategoryTests(ApiFactory factory)
         await alice.CreateCategoryAsync("Alice category");
 
         Assert.Empty(await GetCategoryNamesAsync(bob));
+    }
+
+    [Fact]
+    public async Task List_Pages_ReturnCategoriesInNameOrder()
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+        foreach (var name in new[] { "Rent", "Food", "Travel" })
+            await client.CreateCategoryAsync(name);
+
+        Assert.Equal(["Food", "Rent"], await GetCategoryNamesAsync(client, "?page=1&pageSize=2"));
+        Assert.Equal(["Travel"], await GetCategoryNamesAsync(client, "?page=2&pageSize=2"));
+    }
+
+    [Fact]
+    public async Task List_InvalidPagination_ReturnsValidationErrors()
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+
+        var response = await client.GetAsync("/categories?page=0&pageSize=101");
+
+        await response.AssertValidationErrorAsync("Page", "PageSize");
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using ExpenseTracker.Data;
 using ExpenseTracker.Dtos;
 using ExpenseTracker.DTOs;
+using ExpenseTracker.Extensions;
 using ExpenseTracker.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,7 +23,7 @@ public static class ExpenseEndpoints
     {
         var group = app.MapGroup("/expenses").RequireAuthorization();
 
-        group.MapGet("/", async (string? category, ClaimsPrincipal user, AppDbContext dbContext) =>
+        group.MapGet("/", async (string? category, [AsParameters] PaginationQuery pagination, ClaimsPrincipal user, AppDbContext dbContext, CancellationToken cancellationToken) =>
         {
             var claim = user.FindFirstValue(ClaimTypes.NameIdentifier);
             if (claim is null)
@@ -35,16 +36,22 @@ public static class ExpenseEndpoints
             {
                 query = query.Where(e => e.Category.Name == category);
             }
-            var expenses = await query.Select(e => new ExpenseResponseDto
-            {
-                ExpenseId = e.ExpenseId,
-                Title = e.Title,
-                Description = e.Description,
-                Amount = e.Amount,
-                ExpenseDate = e.ExpenseDate,
-                CreatedAt = e.CreatedAt,
-                CategoryName = e.Category.Name
-            }).ToListAsync();
+
+            // Newest first. The ID keeps the order stable when dates are equal.
+            var expenses = await query
+                .OrderByDescending(e => e.ExpenseDate)
+                .ThenByDescending(e => e.ExpenseId)
+                .Select(e => new ExpenseResponseDto
+                {
+                    ExpenseId = e.ExpenseId,
+                    Title = e.Title,
+                    Description = e.Description,
+                    Amount = e.Amount,
+                    ExpenseDate = e.ExpenseDate,
+                    CreatedAt = e.CreatedAt,
+                    CategoryName = e.Category.Name
+                })
+                .ToPagedResponseAsync(pagination, cancellationToken);
             return Results.Ok(expenses);
         });
 

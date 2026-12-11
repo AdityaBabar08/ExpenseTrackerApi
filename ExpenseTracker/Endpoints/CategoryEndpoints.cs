@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using ExpenseTracker.Data;
 using ExpenseTracker.Dtos;
+using ExpenseTracker.Extensions;
 using ExpenseTracker.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,11 +13,14 @@ public static class CategoryEndpoints
     {
         var group = app.MapGroup("/categories").RequireAuthorization();
 
-        group.MapGet("/", async (AppDbContext dbContext, ClaimsPrincipal user) =>
+        group.MapGet("/", async ([AsParameters] PaginationQuery pagination, AppDbContext dbContext, ClaimsPrincipal user, CancellationToken cancellationToken) =>
         {
             int userId = int.Parse(user.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            var query = dbContext.Categories.Where(t => t.UserId == userId);
-            return await query.ToListAsync();
+            return await dbContext.Categories
+                .Where(c => c.UserId == userId)
+                .OrderBy(c => c.Name)
+                .ThenBy(c => c.CategoryId)
+                .ToPagedResponseAsync(pagination, cancellationToken);
         }).RequireAuthorization();
 
         group.MapPost("/", async (CategoryCreateDto categoryCreateDto, AppDbContext dbContext, ClaimsPrincipal user) =>

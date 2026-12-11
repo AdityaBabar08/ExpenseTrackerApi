@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using ExpenseTracker.Dtos;
 using ExpenseTracker.DTOs;
 using ExpenseTracker.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -154,9 +155,9 @@ public class ExpenseTests(ApiFactory factory)
         var aliceExpense = await alice.CreateExpenseAsync(await alice.CreateCategoryAsync());
         await bob.CreateExpenseAsync(await bob.CreateCategoryAsync());
 
-        var expenses = await alice.GetFromJsonAsync<ExpenseResponseDto[]>("/expenses");
+        var expenses = await alice.GetFromJsonAsync<PagedResponseDto<ExpenseResponseDto>>("/expenses");
 
-        Assert.Equal(aliceExpense.ExpenseId, Assert.Single(expenses!).ExpenseId);
+        Assert.Equal(aliceExpense.ExpenseId, Assert.Single(expenses!.Items).ExpenseId);
     }
 
     [Fact]
@@ -166,9 +167,83 @@ public class ExpenseTests(ApiFactory factory)
         var foodExpense = await client.CreateExpenseAsync(await client.CreateCategoryAsync("Food"));
         await client.CreateExpenseAsync(await client.CreateCategoryAsync("Rent"));
 
-        var expenses = await client.GetFromJsonAsync<ExpenseResponseDto[]>("/expenses?category=Food");
+        var expenses = await client.GetFromJsonAsync<PagedResponseDto<ExpenseResponseDto>>("/expenses?category=Food");
 
-        Assert.Equal(foodExpense.ExpenseId, Assert.Single(expenses!).ExpenseId);
+        Assert.Equal(foodExpense.ExpenseId, Assert.Single(expenses!.Items).ExpenseId);
+        Assert.Equal(1, expenses.TotalCount);
+    }
+
+    [Fact]
+    public async Task List_NoPaginationParameters_UsesDefaults()
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+        var categoryId = await client.CreateCategoryAsync();
+        for (var i = 0; i < 21; i++)
+            await client.CreateExpenseAsync(categoryId);
+
+        var expenses = await client.GetFromJsonAsync<PagedResponseDto<ExpenseResponseDto>>("/expenses");
+
+        Assert.Equal(20, expenses!.Items.Count);
+        Assert.Equal(1, expenses.Page);
+        Assert.Equal(20, expenses.PageSize);
+        Assert.Equal(21, expenses.TotalCount);
+        Assert.Equal(2, expenses.TotalPages);
+    }
+
+    [Fact]
+    public async Task List_Pages_ReturnEveryExpenseOnceNewestFirst()
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+        var categoryId = await client.CreateCategoryAsync();
+        var middle = await client.CreateExpenseAsync(categoryId, expenseDate: "2026-03-15T12:00:00Z");
+        var middleAddedLater = await client.CreateExpenseAsync(categoryId, expenseDate: "2026-03-15T12:00:00Z");
+        var newest = await client.CreateExpenseAsync(categoryId, expenseDate: "2026-03-20T12:00:00Z");
+        var oldest = await client.CreateExpenseAsync(categoryId, expenseDate: "2026-03-10T12:00:00Z");
+
+        var first = await client.GetFromJsonAsync<PagedResponseDto<ExpenseResponseDto>>("/expenses?page=1&pageSize=2");
+        var second = await client.GetFromJsonAsync<PagedResponseDto<ExpenseResponseDto>>("/expenses?page=2&pageSize=2");
+
+        Assert.Equal([newest.ExpenseId, middleAddedLater.ExpenseId], first!.Items.Select(e => e.ExpenseId));
+        Assert.Equal([middle.ExpenseId, oldest.ExpenseId], second!.Items.Select(e => e.ExpenseId));
+        Assert.Equal(2, second.TotalPages);
+    }
+
+    [Theory]
+    [InlineData("page=2")]
+    [InlineData("page=21474836&pageSize=100")]
+    public async Task List_PageAfterTheLast_ReturnsNoItems(string query)
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+        await client.CreateExpenseAsync(await client.CreateCategoryAsync());
+
+        var expenses = await client.GetFromJsonAsync<PagedResponseDto<ExpenseResponseDto>>($"/expenses?{query}");
+
+        Assert.Empty(expenses!.Items);
+        Assert.Equal(1, expenses.TotalCount);
+    }
+
+    [Theory]
+    [InlineData("page=0", "Page")]
+    [InlineData("page=2147483647", "Page")]
+    [InlineData("pageSize=0", "PageSize")]
+    [InlineData("pageSize=101", "PageSize")]
+    public async Task List_PaginationOutOfRange_ReturnsValidationError(string query, string field)
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+
+        var response = await client.GetAsync($"/expenses?{query}");
+
+        await response.AssertValidationErrorAsync(field);
+    }
+
+    [Fact]
+    public async Task List_NonNumericPage_ReturnsBadRequest()
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+
+        var response = await client.GetAsync("/expenses?page=abc");
+
+        await response.AssertProblemAsync(HttpStatusCode.BadRequest);
     }
 
     [Fact]
