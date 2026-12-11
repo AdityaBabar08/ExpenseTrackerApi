@@ -1,0 +1,5 @@
+# Only the API project is sent to the build, so .env and other local files can never end up in an image.
+*
+!ExpenseTracker/
+**/bin/
+**/obj/
