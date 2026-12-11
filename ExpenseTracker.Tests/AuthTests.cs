@@ -126,6 +126,11 @@ public class AuthTests(ApiFactory factory)
     [InlineData("PATCH", "/expenses/1")]
     [InlineData("DELETE", "/expenses/1")]
     [InlineData("GET", "/expenses/summary")]
+    [InlineData("GET", "/budgets")]
+    [InlineData("GET", "/budgets/1")]
+    [InlineData("POST", "/budgets")]
+    [InlineData("PATCH", "/budgets/1")]
+    [InlineData("DELETE", "/budgets/1")]
     public async Task ProtectedEndpoints_NoToken_ReturnUnauthorized(string method, string path)
     {
         var request = new HttpRequestMessage(new HttpMethod(method), path);

@@ -44,6 +44,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+
+// Lets tests control the current date.
+builder.Services.AddSingleton(TimeProvider.System);
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -70,6 +74,9 @@ app.MapCategoryEndpoints();
 
 //-----------------Expense Endpoints----------------//
 app.MapExpenseEndpoints();
+
+//-----------------Budget Endpoints-----------------//
+app.MapBudgetEndpoints();
 
 
 app.Run();

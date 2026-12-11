@@ -11,12 +11,24 @@ public class AppDbContext : DbContext
     public DbSet<User> Users { get; set; }
     public DbSet<Expense> Expenses { get; set; }
     public DbSet<Category> Categories { get; set; }
+    public DbSet<Budget> Budgets { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Expense>()
             .Property(e => e.Amount)
             .HasPrecision(18, 2);   // remember this from our decimal discussion?
+
+        modelBuilder.Entity<Budget>()
+            .Property(b => b.MonthlyLimit)
+            .HasPrecision(18, 2);
+
+        // One-to-one, so EF also creates a unique index on CategoryId.
+        modelBuilder.Entity<Budget>()
+            .HasOne(b => b.Category)
+            .WithOne()
+            .HasForeignKey<Budget>(b => b.CategoryId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<User>()
             .HasIndex(u => u.UserName)
