@@ -59,12 +59,21 @@ namespace ExpenseTracker.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("EmailAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("EmailSentAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateOnly>("Month")
                         .HasColumnType("date");
 
                     b.Property<decimal>("MonthlyLimit")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime?>("NextEmailAttemptAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal>("Spent")
                         .HasColumnType("numeric");
@@ -73,6 +82,9 @@ namespace ExpenseTracker.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("BudgetAlertId");
+
+                    b.HasIndex("NextEmailAttemptAt")
+                        .HasFilter("\"NextEmailAttemptAt\" IS NOT NULL");
 
                     b.HasIndex("BudgetId", "Month", "MonthlyLimit", "Threshold")
                         .IsUnique();

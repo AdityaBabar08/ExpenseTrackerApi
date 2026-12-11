@@ -59,7 +59,8 @@ public static class BudgetEndpoints
                     Threshold = a.Threshold,
                     MonthlyLimit = a.MonthlyLimit,
                     Spent = a.Spent,
-                    CreatedAt = a.CreatedAt
+                    CreatedAt = a.CreatedAt,
+                    EmailSentAt = a.EmailSentAt
                 })
                 .ToPagedResponseAsync(pagination, cancellationToken);
         });

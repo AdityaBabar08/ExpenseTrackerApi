@@ -50,8 +50,24 @@ builder.Services.AddAuthorization();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddScoped<BudgetAlertService>();
+builder.Services.AddScoped<BudgetAlertEmailService>();
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+
+var emailOptions = builder.Configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
+var emailEnabled = !string.IsNullOrEmpty(emailOptions.SmtpHost);
+if (emailEnabled)
+{
+    if (string.IsNullOrEmpty(emailOptions.From))
+        throw new InvalidOperationException("Email:From is required when Email:SmtpHost is configured.");
+
+    builder.Services.AddHostedService<BudgetAlertEmailWorker>();
+}
 
 var app = builder.Build();
+
+if (!emailEnabled)
+    app.Logger.LogWarning("Email:SmtpHost is not configured, so budget alerts are saved but not emailed.");
 
 // Configure the HTTP request pipeline.
 app.UseExceptionHandler();

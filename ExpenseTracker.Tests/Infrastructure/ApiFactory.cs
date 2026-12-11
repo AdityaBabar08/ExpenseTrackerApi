@@ -23,6 +23,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _postgres.GetConnectionString());
         builder.UseSetting("Jwt:Key", JwtKey);
+
+        // No background emails, also when a test uses the Development settings. The email tests turn them on themselves.
+        builder.UseSetting("Email:SmtpHost", "");
     }
 
     public async Task InitializeAsync()

@@ -60,6 +60,7 @@ public class BudgetAlertService(AppDbContext dbContext, TimeProvider timeProvide
         if (alreadyAlerted)
             return;
 
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         dbContext.BudgetAlerts.Add(new BudgetAlert
         {
             BudgetId = budget.BudgetId,
@@ -67,7 +68,10 @@ public class BudgetAlertService(AppDbContext dbContext, TimeProvider timeProvide
             Threshold = reached,
             MonthlyLimit = budget.MonthlyLimit,
             Spent = spent,
-            CreatedAt = timeProvider.GetUtcNow().UtcDateTime
+            CreatedAt = now,
+
+            // Due immediately. BudgetAlertEmailService sends it.
+            NextEmailAttemptAt = now
         });
         await dbContext.SaveChangesAsync();
     }

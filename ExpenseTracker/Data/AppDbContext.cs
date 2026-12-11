@@ -41,6 +41,9 @@ public class AppDbContext : DbContext
             // The database guarantees that each alert is only created once for the same limit.
             alert.HasIndex(a => new { a.BudgetId, a.Month, a.MonthlyLimit, a.Threshold }).IsUnique();
 
+            // Only contains alerts that still have to be emailed, so it stays small however many alerts there are.
+            alert.HasIndex(a => a.NextEmailAttemptAt).HasFilter("\"NextEmailAttemptAt\" IS NOT NULL");
+
             alert.HasOne(a => a.Budget)
                 .WithMany()
                 .HasForeignKey(a => a.BudgetId)

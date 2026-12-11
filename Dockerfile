@@ -3,6 +3,9 @@
 # Required environment variables at run time:
 #   ConnectionStrings__DefaultConnection
 #   Jwt__Key
+#
+# To email budget alerts, also set Email__SmtpHost and Email__From, and usually Email__Username and Email__Password.
+# The port is Email__SmtpPort (587 by default).
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble AS build
 WORKDIR /src

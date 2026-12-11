@@ -10,4 +10,5 @@ public class BudgetAlertResponseDto
     public decimal MonthlyLimit { get; set; }
     public decimal Spent { get; set; }
     public DateTime CreatedAt { get; set; }
+    public DateTime? EmailSentAt { get; set; }
 }

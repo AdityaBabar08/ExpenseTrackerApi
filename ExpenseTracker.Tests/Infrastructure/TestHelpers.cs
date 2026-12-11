@@ -26,10 +26,10 @@ public static class TestHelpers
         client.PostAsJsonAsync("/login", new { username, password });
 
     // Registers and logs in a new user through the API, and returns a client that sends their token.
-    public static async Task<HttpClient> CreateLoggedInClientAsync(this ApiFactory factory)
+    public static async Task<HttpClient> CreateLoggedInClientAsync(this ApiFactory factory, TestUser? user = null)
     {
         var client = factory.CreateClient();
-        var user = NewUser();
+        user ??= NewUser();
 
         var registerResponse = await client.RegisterAsync(user);
         registerResponse.EnsureSuccessStatusCode();
