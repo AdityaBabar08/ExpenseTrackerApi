@@ -7,6 +7,10 @@
 # To email budget alerts, also set Email__SmtpHost and Email__From, and usually Email__Username and Email__Password.
 # The port is Email__SmtpPort (587 by default).
 #
+# Before starting a new version, update the database by running the image once with the argument "migrate":
+#   docker run --rm -e ConnectionStrings__DefaultConnection=... expense-tracker-api migrate
+# It only needs the connection string. If it exits with an error, keep the old version running.
+#
 # Health checks for the hosting platform: /health/live (restart the app if it fails) and /health/ready (send it traffic
 # only if it succeeds). There is no HEALTHCHECK here because this image has no shell or curl to run one with.
 

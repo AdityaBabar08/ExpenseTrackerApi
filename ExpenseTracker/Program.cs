@@ -70,6 +70,16 @@ if (emailEnabled)
 
 var app = builder.Build();
 
+// "dotnet ExpenseTracker.dll migrate" updates the database and exits. Deployments run it before they start the new version.
+if (args is ["migrate"])
+{
+    Environment.ExitCode = await DatabaseMigrator.MigrateAsync(app.Services);
+
+    // Writes the last log messages before the process exits.
+    await app.DisposeAsync();
+    return;
+}
+
 if (!emailEnabled)
     app.Logger.LogWarning("Email:SmtpHost is not configured, so budget alerts are saved but not emailed.");
 
