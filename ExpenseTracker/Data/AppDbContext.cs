@@ -27,6 +27,14 @@ public class AppDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<Category>()
+            .HasIndex(c => new { c.UserId, c.Name })
+            .IsUnique();
+
+        // Supports listing a user's expenses by date and filtering them by date range.
+        modelBuilder.Entity<Expense>()
+            .HasIndex(e => new { e.UserId, e.ExpenseDate });
+
+        modelBuilder.Entity<Category>()
             .HasOne(c => c.User)
             .WithMany(u => u.Categories)
             .HasForeignKey(c => c.UserId)

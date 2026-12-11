@@ -39,7 +39,8 @@ namespace ExpenseTracker.Migrations
 
                     b.HasKey("CategoryId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "Name")
+                        .IsUnique();
 
                     b.ToTable("Categories");
                 });
@@ -79,7 +80,7 @@ namespace ExpenseTracker.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "ExpenseDate");
 
                     b.ToTable("Expenses");
                 });

@@ -58,6 +58,20 @@ public class CategoryTests(ApiFactory factory)
         await response.AssertProblemAsync(HttpStatusCode.Conflict);
     }
 
+    // Simultaneous requests can all pass the "already exists" check, so this relies on the unique index.
+    [Fact]
+    public async Task Create_SameNameAtTheSameTime_OnlySavesOne()
+    {
+        var client = await factory.CreateLoggedInClientAsync();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10)
+            .Select(_ => client.PostAsJsonAsync("/categories", new { categoryName = "Food" })));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(9, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+        Assert.Equal(["Food"], await GetCategoryNamesAsync(client));
+    }
+
     [Fact]
     public async Task Create_SameNameAsAnotherUser_IsAllowed()
     {
