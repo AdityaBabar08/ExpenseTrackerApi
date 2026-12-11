@@ -1,10 +1,11 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
+using ExpenseTracker.Configuration;
 using ExpenseTracker.Data;
 using ExpenseTracker.Dtos;
 using ExpenseTracker.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ExpenseTracker.Endpoints;
@@ -43,7 +44,7 @@ public static class AuthEndpoints
 
         });
 
-        app.MapPost("/login", async (LoginDto loginDto, AppDbContext dbContext, IConfiguration config) =>
+        app.MapPost("/login", async (LoginDto loginDto, AppDbContext dbContext, IOptions<JwtOptions> jwtOptions) =>
         {
             string tokenString = string.Empty;
             var storedUser = await dbContext.Users.FirstOrDefaultAsync(u => u.UserName == loginDto.Username);
@@ -54,21 +55,20 @@ public static class AuthEndpoints
             bool isValid = BCrypt.Net.BCrypt.Verify(loginDto.Password, storedUser.PasswordHash);
             if (isValid)
             {
-                var jwtConfigs = config.GetSection("jwt");
+                var jwt = jwtOptions.Value;
                 var claims = new[]
                 {
                     new Claim(ClaimTypes.NameIdentifier, storedUser.UserId.ToString()),
                     new Claim(ClaimTypes.Name, storedUser.UserName)
                 };
 
-                var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtConfigs["key"]));
-                var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+                var creds = new SigningCredentials(jwt.CreateSecurityKey(), SecurityAlgorithms.HmacSha256);
 
                 var token = new JwtSecurityToken(
-                    issuer: jwtConfigs["Issuer"],
-                    audience: jwtConfigs["audience"],
+                    issuer: jwt.Issuer,
+                    audience: jwt.Audience,
                     claims: claims,
-                    expires: DateTime.UtcNow.AddDays(double.Parse(jwtConfigs["expireDays"])),
+                    expires: DateTime.UtcNow.AddDays(jwt.ExpireDays),
                     signingCredentials: creds
                 );
 

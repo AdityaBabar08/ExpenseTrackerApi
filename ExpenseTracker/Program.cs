@@ -1,13 +1,18 @@
-using System.Text;
+using ExpenseTracker.Configuration;
 using ExpenseTracker.Data;
 using ExpenseTracker.Endpoints;
 using ExpenseTracker.Errors;
+using ExpenseTracker.Health;
 using ExpenseTracker.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Stops the app at startup when a required setting is missing or invalid.
+builder.Services.AddValidatedOptions();
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
@@ -23,28 +28,34 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 // Send bad request details through GlobalExceptionHandler in every environment, not only Development.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
 
-builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+    options.UseNpgsql(services.GetRequiredService<IOptions<ConnectionStringOptions>>().Value.DefaultConnection));
 
 
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+    .AddJwtBearer();
+
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IOptions<JwtOptions>>((options, jwtOptions) =>
     {
+        var jwt = jwtOptions.Value;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
-            ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]
-                    ?? throw new InvalidOperationException("Jwt:Key is not configured. Set it with dotnet user-secrets or an environment variable.")))
+            ValidIssuer = jwt.Issuer,
+            ValidAudience = jwt.Audience,
+            IssuerSigningKey = jwt.CreateSecurityKey()
         };
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database");
 
 // Lets tests control the current date.
 builder.Services.AddSingleton(TimeProvider.System);
@@ -52,17 +63,10 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<BudgetAlertService>();
 builder.Services.AddScoped<BudgetAlertEmailService>();
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
-builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
 
-var emailOptions = builder.Configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
-var emailEnabled = !string.IsNullOrEmpty(emailOptions.SmtpHost);
+var emailEnabled = builder.Configuration.GetSection("Email").Get<EmailOptions>()?.IsEnabled ?? false;
 if (emailEnabled)
-{
-    if (string.IsNullOrEmpty(emailOptions.From))
-        throw new InvalidOperationException("Email:From is required when Email:SmtpHost is configured.");
-
     builder.Services.AddHostedService<BudgetAlertEmailWorker>();
-}
 
 var app = builder.Build();
 
@@ -96,6 +100,9 @@ app.MapExpenseEndpoints();
 
 //-----------------Budget Endpoints-----------------//
 app.MapBudgetEndpoints();
+
+//-----------------Health Endpoints-----------------//
+app.MapHealthEndpoints();
 
 
 app.Run();

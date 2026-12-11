@@ -6,6 +6,9 @@
 #
 # To email budget alerts, also set Email__SmtpHost and Email__From, and usually Email__Username and Email__Password.
 # The port is Email__SmtpPort (587 by default).
+#
+# Health checks for the hosting platform: /health/live (restart the app if it fails) and /health/ready (send it traffic
+# only if it succeeds). There is no HEALTHCHECK here because this image has no shell or curl to run one with.
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble AS build
 WORKDIR /src

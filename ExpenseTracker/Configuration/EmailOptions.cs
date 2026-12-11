@@ -1,4 +1,4 @@
-namespace ExpenseTracker.Services;
+namespace ExpenseTracker.Configuration;
 
 // The "Email" section of the configuration. Alert emails are turned off when SmtpHost is empty.
 public class EmailOptions
@@ -12,4 +12,6 @@ public class EmailOptions
     public string? Username { get; set; }
     public string? Password { get; set; }
     public string From { get; set; } = string.Empty;
+
+    public bool IsEnabled => !string.IsNullOrEmpty(SmtpHost);
 }
